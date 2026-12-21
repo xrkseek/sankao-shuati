@@ -33,6 +33,7 @@
       </div>
       <div class="rowbtn pnav">
         <button class="btn ghost" id="prev">← 上一题</button>
+        <button class="btn ghost" id="markRight">标为对题</button>
         <button class="btn" id="next">下一题 →</button>
       </div>
     </div>
@@ -49,13 +50,17 @@
         <button class="btn sm on" id="ordSeq">顺序</button>
         <button class="btn sm" id="ordShuf">打乱</button>
       </span>
-      <span class="spacer"></span>
       <button class="btn sm" id="resetBtn">重置</button>
+    </div>
+    <div class="rowbtn">
+      <span class="sbl">隐藏</span>
+      <button class="btn sm" id="hideNoans">隐藏无答案</button>
+      <button class="btn sm" id="hideRight">隐藏对题</button>
     </div>
   </div>
   <div id="wrongarea" style="display:none">
     <div class="qcard">
-      <div class="endh">错题本</div>
+      <div class="endh" id="wtitle">错题本</div>
       <div class="acc" id="wsum"></div>
       <div class="chips" id="wfl" style="margin-top:8px"></div>
       <div class="rowbtn">
