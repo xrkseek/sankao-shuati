@@ -143,7 +143,10 @@ main{max-width:1200px;margin:0 auto;padding:16px 20px 80px}
 }
 
 /* ==== 三科刷题 附加 ==== */
-.qtext{font-size:17px;font-weight:600;line-height:1.75;margin:6px 0 4px;white-space:pre-wrap}
+.qtext{font-size:17px;font-weight:600;line-height:1.75;margin:6px 0 4px;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word}
+.qtext .blank{display:inline-block;min-width:2.6em;border-bottom:2px solid currentColor;line-height:1.1;margin:0 .12em;vertical-align:baseline;color:inherit}
+.fb .big,.fb .sub{overflow-wrap:anywhere;word-break:break-word}
+.opt{overflow-wrap:anywhere;word-break:break-word}
 .opt.sel{border-color:var(--accent);background:var(--soft);font-weight:600}
 .seg{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
 .sbl{font-size:12.5px;color:var(--muted)}

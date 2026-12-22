@@ -5,9 +5,12 @@
   const ALL = {};
   Q.order.forEach(k => Q.subjects[k].items.forEach(x => { ALL[x.id] = x; }));
   const subOf = id => id.split('-')[0];
-  const isNoans = it => it.a === NOANS;
+  // 原卷无官方答案：用 na 标记分类；现已补参考答案，可正常刷
+  const isNoans = it => !!(it && (it.na || it.a === NOANS));
+  const isAi = it => !!(it && it.ai);
   const NOANS_TOTAL = Q.order.reduce((n, k) => n + Q.subjects[k].items.filter(isNoans).length, 0);
   const ANS_TOTAL = Q.order.reduce((n, k) => n + Q.subjects[k].items.filter(x => !isNoans(x)).length, 0);
+  const refLabel = it => isAi(it) ? '参考答案（AI）' : (isNoans(it) ? '参考答案' : '答案');
 
   const loadSet = key => {
     const s = new Set();
@@ -27,16 +30,37 @@
   const saveNpick = () => { try { localStorage.setItem(LS_N, JSON.stringify(npick)); } catch(e){} };
 
   // 隐藏开关（刷题时过滤）
-  let hide = {noans:true, right:true};
+  let hide = {noans:true, right:true, ai:false};
   try { const raw = JSON.parse(localStorage.getItem(LS_H) || '{}'); if (raw && typeof raw === 'object') hide = Object.assign(hide, raw); } catch(e){}
   const saveHide = () => { try { localStorage.setItem(LS_H, JSON.stringify(hide)); } catch(e){} };
 
-  const S = {sub:'phys', filter:'all', order:'shuf', idx:0, pool:[], answered:0, correct:0, streak:0, lock:false, sel:[], wsub:'all', one:null, asub:'all'};
+  const S = {sub:'phys', filter:'all', order:'shuf', idx:0, pool:[], answered:0, correct:0, streak:0, lock:false, sel:[], wsub:'all', one:null, asub:'all', scope:'all'};
+  const OBJ_K = new Set(['单选','多选','判断']);
 
   const KORD = ['单选','多选','判断','填空','定义','名词解释','简答','论述','问答'];
   const KOF = it => it.k || ({s:'单选', m:'多选', tf:'判断', card:'背题卡'}[it.t] || '其他');
+  // 渲染模式以题型 k 为准（避免历史数据 t/k 错位导致「标着单选却按背题卡画」）
+  const modeOf = it => {
+    const k = KOF(it);
+    if (k === '单选') return 's';
+    if (k === '多选') return 'm';
+    if (k === '判断') return 'tf';
+    return 'card';
+  };
   const esc = s => String(s == null ? '' : s).replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
   const mdH = s => esc(s).replace(/`([^`\n]+)`/g, '<code>$1</code>').replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/^#{1,6}\s*(.+)$/gm, '<b>$1</b>').replace(/\n/g, '<br>');
+  // 填空可见横线：把 （　　）/（ ）/____ 画成下划线槽（避免套娃括号）
+  const qH = s => esc(String(s == null ? '' : s).replace(/\u00a0/g, ' '))
+    .replace(/（{1,2}\s*　*\s*）{1,2}|\(\s*\)|_{2,}|＿{2,}|—{3,}|－{3,}/g, '<span class="blank" aria-hidden="true">　　</span>');
+  // 名词解释/定义短题干：界面加题型前缀，数据题干保持词条本身
+  const displayQ = it => {
+    const k = KOF(it);
+    const q = it.q || '';
+    if ((k === '名词解释' || k === '定义') && q.length <= 16 && !q.includes(k)) {
+      return k + '：' + q;
+    }
+    return q;
+  };
 
   function shuffle(a){ for (let i = a.length-1; i > 0; i--) { const j = Math.floor(Math.random()*(i+1)); const t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
 
@@ -66,22 +90,37 @@
     document.querySelectorAll('#subtabs .tab').forEach(b => {
       if (b.id === 'tabWrong') { b.classList.toggle('on', S.sub === '__wrong'); b.textContent = '错题本 ' + wrong.size; }
       else if (b.id === 'tabAns') { b.classList.toggle('on', S.sub === '__ans'); b.textContent = '有答案 ' + ANS_TOTAL; }
-      else if (b.id === 'tabNoans') { b.classList.toggle('on', S.sub === '__noans'); b.textContent = '无答案 ' + NOANS_TOTAL; }
+      else if (b.id === 'tabNoans') { b.classList.toggle('on', S.sub === '__noans'); b.textContent = '原卷无答案 ' + NOANS_TOTAL; }
       else if (b.id === 'tabRight') { b.classList.toggle('on', S.sub === '__right'); b.textContent = '对题本 ' + right.size; }
       else b.classList.toggle('on', b.dataset.k === S.sub);
     });
     $('hideNoans').classList.toggle('on', !!hide.noans);
     $('hideNoans').style.display = (S.sub === '__noans' || S.sub === '__ans') ? 'none' : '';
     $('hideRight').classList.toggle('on', !!hide.right);
+    const hai = $('hideAi');
+    if (hai) {
+      hai.classList.toggle('on', !!hide.ai);
+      hai.style.display = (S.sub === '__ans') ? 'none' : '';
+      hai.textContent = hide.ai ? '已隐藏AI答' : '隐藏AI答';
+    }
     $('asubrow').style.display = (S.sub === '__ans' || S.sub === '__noans') ? '' : 'none';
+    const sc = $('scoperow');
+    if (sc) sc.style.display = (S.sub === '__wrong' || S.sub === '__right') ? 'none' : '';
   }
 
   function switchSub(k){
-    S.sub = k; S.idx = 0; S.filter = 'all'; S.one = null;
+    S.sub = k; S.idx = 0; S.filter = 'all'; S.one = null; S.scope = 'all';
     if (k === '__noans' || k === '__ans') { S.order = 'shuf'; S.asub = 'all'; }
     $('wrongarea').style.display = 'none'; $('quizarea').style.display = '';
-    buildAsub(); buildFilters(); build(); updateTabs();
+    buildAsub(); buildScope(); buildFilters(); build(); updateTabs();
     window.scrollTo(0,0);
+  }
+
+  function applyScope(arr){
+    if (S.scope === 'obj') return arr.filter(x => OBJ_K.has(KOF(x)));
+    if (S.scope === 'card') return arr.filter(x => !OBJ_K.has(KOF(x)));
+    if (S.scope === 'ai') return arr.filter(isAi);
+    return arr;
   }
 
   function baseItems(){
@@ -89,13 +128,15 @@
       let arr = Q.order.flatMap(k => Q.subjects[k].items).filter(x => !isNoans(x));
       if (S.asub !== 'all') arr = arr.filter(x => subOf(x.id) === S.asub);
       if (hide.right) arr = arr.filter(x => !right.has(x.id));
-      return arr;
+      if (hide.ai) arr = arr.filter(x => !isAi(x));
+      return applyScope(arr);
     }
     if (S.sub === '__noans') {
       let arr = Q.order.flatMap(k => Q.subjects[k].items).filter(isNoans);
       if (S.asub !== 'all') arr = arr.filter(x => subOf(x.id) === S.asub);
       if (hide.right) arr = arr.filter(x => !right.has(x.id));
-      return arr;
+      if (hide.ai) arr = arr.filter(x => !isAi(x));
+      return applyScope(arr);
     }
     if (S.sub === '__wrong' || S.sub === '__right') {
       const set = S.sub === '__wrong' ? wrong : right;
@@ -105,7 +146,45 @@
     let arr = Q.subjects[S.sub].items;
     if (hide.noans) arr = arr.filter(x => !isNoans(x));
     if (hide.right) arr = arr.filter(x => !right.has(x.id));
-    return arr;
+    if (hide.ai) arr = arr.filter(x => !isAi(x));
+    return applyScope(arr);
+  }
+
+  function buildScope(){
+    const box = $('scopes'); if (!box) return;
+    box.textContent = '';
+    if (S.sub === '__wrong' || S.sub === '__right') return;
+    const base = (() => {
+      // 未套 scope 的池，用于计数
+      const prev = S.scope; S.scope = 'all';
+      let arr;
+      if (S.sub === '__ans') {
+        arr = Q.order.flatMap(k => Q.subjects[k].items).filter(x => !isNoans(x));
+        if (S.asub !== 'all') arr = arr.filter(x => subOf(x.id) === S.asub);
+      } else if (S.sub === '__noans') {
+        arr = Q.order.flatMap(k => Q.subjects[k].items).filter(isNoans);
+        if (S.asub !== 'all') arr = arr.filter(x => subOf(x.id) === S.asub);
+      } else arr = (Q.subjects[S.sub] && Q.subjects[S.sub].items) || [];
+      if (S.sub !== '__ans' && S.sub !== '__noans' && hide.noans) arr = arr.filter(x => !isNoans(x));
+      if (hide.right) arr = arr.filter(x => !right.has(x.id));
+      if (hide.ai) arr = arr.filter(x => !isAi(x));
+      S.scope = prev;
+      return arr;
+    })();
+    const nObj = base.filter(x => OBJ_K.has(KOF(x))).length;
+    const nCard = base.length - nObj;
+    const nAi = base.filter(isAi).length;
+    const add = (key, label) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'btn sm' + (S.scope === key ? ' on' : '');
+      b.textContent = label;
+      b.onclick = () => { S.scope = key; S.idx = 0; buildScope(); buildFilters(); build(); };
+      box.appendChild(b);
+    };
+    add('all', '全部题 ' + base.length);
+    add('obj', '客观题 ' + nObj);
+    add('card', '主观/填空 ' + nCard);
+    if (nAi) add('ai', 'AI待核 ' + nAi);
   }
 
   function buildAsub(){
@@ -118,7 +197,7 @@
       const b = document.createElement('button');
       b.type = 'button'; b.className = 'btn sm' + (S.asub === key ? ' on' : '');
       b.textContent = label;
-      b.onclick = () => { S.asub = key; S.idx = 0; buildAsub(); buildFilters(); build(); };
+      b.onclick = () => { S.asub = key; S.idx = 0; buildAsub(); buildScope(); buildFilters(); build(); };
       box.appendChild(b);
     };
     add('all', '全部 ' + pool.length);
@@ -169,9 +248,9 @@
       let msg;
       if (S.sub === '__wrong') msg = '错题本是空的（做错的题会进这里）';
       else if (S.sub === '__right') msg = '对题本是空的（做题时点「标为对题」把熟题收进来）';
-      else if (S.sub === '__noans') msg = hide.right ? '无答案题都标成对题了（「隐藏对题」开着，可在「对题本」里看）' : '这个筛选下没有无答案题。';
-      else if (S.sub === '__ans') msg = hide.right ? '有答案题都标成对题了（「隐藏对题」开着，可在「对题本」里看）' : '这个筛选下没有有答案的题。';
-      else if (hide.noans || hide.right) msg = '这个分类里没有题（「隐藏无答案」或「隐藏对题」开着，关掉看看）。';
+      else if (S.sub === '__noans') msg = hide.right ? '原卷无答案题都标成对题了（「隐藏对题」开着，可在「对题本」里看）' : '这个筛选下没有原卷无答案题。';
+      else if (S.sub === '__ans') msg = hide.right ? '官方有答案题都标成对题了（「隐藏对题」开着，可在「对题本」里看）' : '这个筛选下没有官方有答案的题。';
+      else if (hide.noans || hide.right || hide.ai) msg = '这个分类里没有题（「隐藏原卷无答案 / 对题 / AI答」或范围筛选开着，关掉看看）。';
       else msg = '这个分类里没有题。';
       $('emptytxt').textContent = msg;
       $('qpos').textContent = ''; $('qtags').textContent = '';
@@ -180,28 +259,33 @@
     $('qcard').style.display = ''; $('empty').style.display = 'none';
     const it = S.pool[S.idx];
     const na = isNoans(it);
+    // 「有答案」页：看答案模式；「原卷无答案」页：按参考答案正常刷+计分
     const ansMode = S.sub === '__ans';
     $('qpos').textContent = '第 ' + (S.idx+1) + ' / ' + n + ' 题';
     $('qtags').textContent = KOF(it)
       + ((S.sub === '__wrong' || S.sub === '__right' || S.sub === '__noans' || S.sub === '__ans') ? ' · ' + Q.subjects[subOf(it.id)].name : '')
-      + (na ? ' · 无答案' : '');
-    $('qtext').textContent = it.q;
+      + (na ? (isAi(it) ? ' · 原卷无·AI答' : ' · 原卷无·参考') : '')
+      + (isAi(it) && !na ? ' · AI答' : '');
+    $('qtext').innerHTML = qH(displayQ(it));
     const fb = $('fb'); fb.className = 'fb'; fb.textContent = '';
     const opts = $('opts'); opts.textContent = '';
-    $('cardrow').style.display = (it.t === 'card' && !na && !ansMode) ? 'flex' : 'none';
-    $('mrow').style.display = (it.t === 'm' && !ansMode) ? 'flex' : 'none';
+    const mode = modeOf(it);
+    $('cardrow').style.display = (mode === 'card' && !ansMode) ? 'flex' : 'none';
+    $('mrow').style.display = (mode === 'm' && !ansMode) ? 'flex' : 'none';
     $('submitm').disabled = true;
     const mr = $('markRight');
     mr.textContent = right.has(it.id) ? '✓ 已标对题' : '标为对题';
     mr.classList.toggle('on', right.has(it.id));
     S.lock = false; S.sel = [];
-    if (it.t !== 'card') {
-      const arr = it.t === 'tf' ? ['对','错'] : (it.o || []);
-      const ansIdx = ansMode ? (it.t === 'tf' ? [it.a ? 0 : 1] : it.t === 'm' ? it.a.split('').map(c => 'ABCDEFGH'.indexOf(c)) : [it.a]) : [];
+    if (mode !== 'card') {
+      const arr = mode === 'tf' ? ['对','错'] : (it.o || []);
+      const ansIdx = ansMode
+        ? (mode === 'tf' ? [it.a ? 0 : 1] : mode === 'm' ? String(it.a || '').split('').map(c => 'ABCDEFGH'.indexOf(c)) : [it.a])
+        : [];
       arr.forEach((o, i) => {
         const b = document.createElement('button');
         b.type = 'button'; b.className = 'opt';
-        b.innerHTML = (it.t === 'tf' ? '' : '<span class="k">' + 'ABCDEFGH'[i] + '</span>') + esc(o);
+        b.innerHTML = (mode === 'tf' ? '' : '<span class="k">' + 'ABCDEFGH'[i] + '</span>') + esc(o);
         if (ansMode) {
           b.disabled = true;
           if (ansIdx.includes(i)) b.classList.add('right');
@@ -210,22 +294,11 @@
         }
         opts.appendChild(b);
       });
-    } else if (na) {
-      // 原卷无答案：选项可以点，只记录你的选择，不判对错、不计分
-      const arr = it.k === '判断' ? ['对','错'] : (it.o || []);
-      arr.forEach((o, i) => {
-        const b = document.createElement('button');
-        b.type = 'button'; b.className = 'opt';
-        b.innerHTML = (it.k === '判断' ? '' : '<span class="k">' + 'ABCDEFGH'[i] + '</span>') + esc(o);
-        if (isPicked(npick[it.id], i)) b.classList.add('sel');
-        b.onclick = () => pickNoans(i, b);
-        opts.appendChild(b);
-      });
-      if (npick[it.id] != null) showNpick(it);
     }
     if (ansMode) {
       fb.className = 'fb show';
-      fb.innerHTML = '<div class="big">答案：' + mdH(ansText(it)) + '</div>';
+      fb.innerHTML = '<div class="big">' + refLabel(it) + '：' + mdH(ansText(it)) + '</div>'
+        + (it.ref ? '<div class="sub">' + esc(it.ref) + '</div>' : '');
     }
   }
 
@@ -279,10 +352,14 @@
     S.streak = ok ? S.streak + 1 : 0;
     const fb = $('fb'); fb.className = 'fb show ' + (ok ? 'ok' : 'no');
     let h = ok ? '✓ 答对了' : '✗ 答错了';
-    if (it.t === 'tf') h += ' · 答案：' + (it.a ? '对' : '错');
-    else if (it.t === 'm') h += ' · 正确答案：' + esc(it.a);
-    else if (right != null) h += ' · 正确答案：' + 'ABCDEFGH'[right] + '. ' + esc(it.o[right]);
-    fb.innerHTML = '<div class="big">' + h + note + '</div>';
+    const mode = modeOf(it);
+    const lab = refLabel(it);
+    if (mode === 'tf') h += ' · ' + lab + '：' + (it.a ? '对' : '错');
+    else if (mode === 'm') h += ' · ' + lab + '：' + esc(it.a);
+    else if (right != null) h += ' · ' + lab + '：' + 'ABCDEFGH'[right] + '. ' + esc(it.o[right]);
+    if (isNoans(it)) note += isAi(it) ? ' · 原卷无官方答案（AI参考）' : ' · 原卷无官方答案（参考）';
+    fb.innerHTML = '<div class="big">' + h + note + '</div>'
+      + (it.ref ? '<div class="sub">' + esc(it.ref) + '</div>' : '');
     updateScore();
     $('streak').textContent = S.streak ? ('连对 ' + S.streak) : '';
     updateTabs();
@@ -291,7 +368,8 @@
   function pick(i, b){
     const it = S.pool[S.idx];
     if (S.lock) return;
-    if (it.t === 'm') {
+    const mode = modeOf(it);
+    if (mode === 'm') {
       const k = S.sel.indexOf(i);
       if (k >= 0) { S.sel.splice(k,1); b.classList.remove('sel'); }
       else { S.sel.push(i); b.classList.add('sel'); }
@@ -299,7 +377,7 @@
       return;
     }
     S.lock = true;
-    const right = it.t === 'tf' ? (it.a ? 0 : 1) : it.a;
+    const right = mode === 'tf' ? (it.a ? 0 : 1) : it.a;
     const ok = i === right;
     paint(right, ok ? -1 : i);
     finish(ok, it, right);
@@ -325,7 +403,9 @@
     if (S.lock) return;
     S.lock = true;
     const fb = $('fb'); fb.className = 'fb show';
-    fb.innerHTML = '<div class="big">' + mdH(it.a) + '</div>';
+    fb.innerHTML = '<div class="big">' + refLabel(it) + '：' + mdH(ansText(it)) + '</div>'
+      + (isNoans(it) ? '<div class="sub">原卷无官方答案 · 补全参考' + (isAi(it) ? '（AI，请核对）' : '') + '</div>' : '')
+      + (it.ref ? '<div class="sub">' + esc(it.ref) + '</div>' : '');
   };
 
   $('markRight').onclick = () => {
@@ -339,14 +419,15 @@
     mr.classList.toggle('on', added);
     if (added && hide.right && S.sub !== '__wrong' && S.sub !== '__right') {
       // 隐藏对题开着：刚标为对题的题立即从当前池中消失（同位置翻到下一题）
-      buildFilters(); build(); updateTabs();
+      buildScope(); buildFilters(); build(); updateTabs();
       return;
     }
     updateTabs();
   };
 
-  $('hideNoans').onclick = () => { hide.noans = !hide.noans; saveHide(); updateTabs(); buildFilters(); build(); };
-  $('hideRight').onclick = () => { hide.right = !hide.right; saveHide(); updateTabs(); buildFilters(); build(); };
+  $('hideNoans').onclick = () => { hide.noans = !hide.noans; saveHide(); updateTabs(); buildScope(); buildFilters(); build(); };
+  $('hideRight').onclick = () => { hide.right = !hide.right; saveHide(); updateTabs(); buildScope(); buildFilters(); build(); };
+  if ($('hideAi')) $('hideAi').onclick = () => { hide.ai = !hide.ai; saveHide(); updateTabs(); buildScope(); buildFilters(); build(); };
 
   $('prev').onclick = () => { if (S.idx > 0) { S.idx--; render(); window.scrollTo(0,0); } };
   $('next').onclick = () => { if (S.idx < S.pool.length-1) { S.idx++; render(); window.scrollTo(0,0); } };
@@ -355,9 +436,10 @@
   $('resetBtn').onclick = () => { if (confirm('清空错题本、对题本、无答案选择记录和答题统计？')) { wrong.clear(); right.clear(); npick = {}; saveWrong(); saveRight(); saveNpick(); S.answered = 0; S.correct = 0; S.streak = 0; S.idx = 0; buildFilters(); build(); updateTabs(); } };
 
   function ansText(it){
-    if (it.t === 'tf') return it.a ? '对' : '错';
-    if (it.t === 'm') return it.a.split('').map(c => c + '. ' + (it.o['ABCDEFGH'.indexOf(c)] || '')).join('； ');
-    if (it.t === 's') return 'ABCDEFGH'[it.a] + '. ' + (it.o[it.a] || '');
+    const mode = modeOf(it);
+    if (mode === 'tf') return it.a ? '对' : '错';
+    if (mode === 'm') return String(it.a || '').split('').map(c => c + '. ' + (it.o['ABCDEFGH'.indexOf(c)] || '')).join('； ');
+    if (mode === 's') return 'ABCDEFGH'[it.a] + '. ' + ((it.o && it.o[it.a]) || '');
     return it.a || '';
   }
 
@@ -399,7 +481,7 @@
       m.appendChild(mk(Q.subjects[subOf(id)].name, 'wsub'));
       m.appendChild(mk(KOF(it)));
       d.appendChild(m);
-      const q = document.createElement('div'); q.className = 'wq'; q.textContent = it.q; d.appendChild(q);
+      const q = document.createElement('div'); q.className = 'wq'; q.textContent = displayQ(it); d.appendChild(q);
       const row = document.createElement('div'); row.className = 'wbtns';
       const fb = document.createElement('div'); fb.className = 'fb';
       const mkBtn = (txt, fn, cls) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn sm' + (cls ? ' ' + cls : ''); b.textContent = txt; b.onclick = fn; return b; };
@@ -442,5 +524,5 @@
     if (e.key === 'ArrowRight') { if (!$('next').disabled) $('next').click(); }
   });
 
-  initTabs(); buildAsub(); buildFilters(); build();
+  initTabs(); buildAsub(); buildScope(); buildFilters(); build();
 })();
