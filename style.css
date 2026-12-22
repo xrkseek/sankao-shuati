@@ -295,8 +295,17 @@ mark{background:#ffe58a;border-radius:2px}
 #qpos{justify-self:start}
 #qtags{justify-self:center}
 #streak{justify-self:end}
-#hideNoans{grid-column:2;justify-self:center}
-#hideRight{grid-column:3;justify-self:end}
+/* 隐藏行：标签 + 多按钮，改 flex，避免 3 列网格把第 4 钮挤成整条 */
+.rowbtn.hiderow{
+  display:flex;flex-wrap:wrap;align-items:center;gap:8px;
+  grid-template-columns:none;
+}
+.rowbtn.hiderow>.sbl{flex:0 0 auto}
+.rowbtn.hiderow>.btn{flex:0 0 auto;justify-self:auto}
+.rowbtn.hiderow>*:first-child,
+.rowbtn.hiderow>*:nth-child(2),
+.rowbtn.hiderow>*:nth-child(3){justify-self:auto}
 @media (max-width:560px){
   .pnav{display:flex}
+  .rowbtn.hiderow .btn.sm{flex:1 1 auto;min-width:calc(50% - 8px);text-align:center}
 }

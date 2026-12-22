@@ -341,11 +341,12 @@
     });
   }
 
-  function finish(ok, it, right){
+  function finish(ok, it, ansIdx){
     let note = '';
     if (ok) { if (wrong.has(it.id)) { wrong.delete(it.id); saveWrong(); note = ' · 已移出错题本'; } }
     else {
       wrong.add(it.id); saveWrong();
+      // 注意：对题本变量也叫 right（Set），不能被答案下标参数遮蔽
       if (right.has(it.id)) { right.delete(it.id); saveRight(); note = ' · 已移出对题本'; }
     }
     S.answered++; if (ok) S.correct++;
@@ -356,7 +357,7 @@
     const lab = refLabel(it);
     if (mode === 'tf') h += ' · ' + lab + '：' + (it.a ? '对' : '错');
     else if (mode === 'm') h += ' · ' + lab + '：' + esc(it.a);
-    else if (right != null) h += ' · ' + lab + '：' + 'ABCDEFGH'[right] + '. ' + esc(it.o[right]);
+    else if (ansIdx != null) h += ' · ' + lab + '：' + 'ABCDEFGH'[ansIdx] + '. ' + esc(it.o[ansIdx]);
     if (isNoans(it)) note += isAi(it) ? ' · 原卷无官方答案（AI参考）' : ' · 原卷无官方答案（参考）';
     fb.innerHTML = '<div class="big">' + h + note + '</div>'
       + (it.ref ? '<div class="sub">' + esc(it.ref) + '</div>' : '');
