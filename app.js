@@ -7,6 +7,7 @@
   const subOf = id => id.split('-')[0];
   const isNoans = it => it.a === NOANS;
   const NOANS_TOTAL = Q.order.reduce((n, k) => n + Q.subjects[k].items.filter(isNoans).length, 0);
+  const ANS_TOTAL = Q.order.reduce((n, k) => n + Q.subjects[k].items.filter(x => !isNoans(x)).length, 0);
 
   const loadSet = key => {
     const s = new Set();
@@ -30,7 +31,7 @@
   try { const raw = JSON.parse(localStorage.getItem(LS_H) || '{}'); if (raw && typeof raw === 'object') hide = Object.assign(hide, raw); } catch(e){}
   const saveHide = () => { try { localStorage.setItem(LS_H, JSON.stringify(hide)); } catch(e){} };
 
-  const S = {sub:'phys', filter:'all', order:'shuf', idx:0, pool:[], answered:0, correct:0, streak:0, lock:false, sel:[], wsub:'all', one:null};
+  const S = {sub:'phys', filter:'all', order:'shuf', idx:0, pool:[], answered:0, correct:0, streak:0, lock:false, sel:[], wsub:'all', one:null, asub:'all'};
 
   const KORD = ['单选','多选','判断','填空','定义','名词解释','简答','论述','问答'];
   const KOF = it => it.k || ({s:'单选', m:'多选', tf:'判断', card:'背题卡'}[it.t] || '其他');
@@ -47,6 +48,9 @@
       b.onclick = () => switchSub(k);
       t.appendChild(b);
     });
+    const an = document.createElement('button');
+    an.type = 'button'; an.className = 'tab'; an.id = 'tabAns'; an.onclick = () => switchSub('__ans');
+    t.appendChild(an);
     const na = document.createElement('button');
     na.type = 'button'; na.className = 'tab'; na.id = 'tabNoans'; na.onclick = () => switchSub('__noans');
     t.appendChild(na);
@@ -61,26 +65,35 @@
   function updateTabs(){
     document.querySelectorAll('#subtabs .tab').forEach(b => {
       if (b.id === 'tabWrong') { b.classList.toggle('on', S.sub === '__wrong'); b.textContent = '错题本 ' + wrong.size; }
+      else if (b.id === 'tabAns') { b.classList.toggle('on', S.sub === '__ans'); b.textContent = '有答案 ' + ANS_TOTAL; }
       else if (b.id === 'tabNoans') { b.classList.toggle('on', S.sub === '__noans'); b.textContent = '无答案 ' + NOANS_TOTAL; }
       else if (b.id === 'tabRight') { b.classList.toggle('on', S.sub === '__right'); b.textContent = '对题本 ' + right.size; }
       else b.classList.toggle('on', b.dataset.k === S.sub);
     });
     $('hideNoans').classList.toggle('on', !!hide.noans);
-    $('hideNoans').style.display = S.sub === '__noans' ? 'none' : '';
+    $('hideNoans').style.display = (S.sub === '__noans' || S.sub === '__ans') ? 'none' : '';
     $('hideRight').classList.toggle('on', !!hide.right);
+    $('asubrow').style.display = (S.sub === '__ans' || S.sub === '__noans') ? '' : 'none';
   }
 
   function switchSub(k){
     S.sub = k; S.idx = 0; S.filter = 'all'; S.one = null;
-    if (k === '__noans') S.order = 'shuf';
+    if (k === '__noans' || k === '__ans') { S.order = 'shuf'; S.asub = 'all'; }
     $('wrongarea').style.display = 'none'; $('quizarea').style.display = '';
-    buildFilters(); build(); updateTabs();
+    buildAsub(); buildFilters(); build(); updateTabs();
     window.scrollTo(0,0);
   }
 
   function baseItems(){
+    if (S.sub === '__ans') {
+      let arr = Q.order.flatMap(k => Q.subjects[k].items).filter(x => !isNoans(x));
+      if (S.asub !== 'all') arr = arr.filter(x => subOf(x.id) === S.asub);
+      if (hide.right) arr = arr.filter(x => !right.has(x.id));
+      return arr;
+    }
     if (S.sub === '__noans') {
       let arr = Q.order.flatMap(k => Q.subjects[k].items).filter(isNoans);
+      if (S.asub !== 'all') arr = arr.filter(x => subOf(x.id) === S.asub);
       if (hide.right) arr = arr.filter(x => !right.has(x.id));
       return arr;
     }
@@ -93,6 +106,23 @@
     if (hide.noans) arr = arr.filter(x => !isNoans(x));
     if (hide.right) arr = arr.filter(x => !right.has(x.id));
     return arr;
+  }
+
+  function buildAsub(){
+    const box = $('asubs'); box.textContent = '';
+    if (S.sub !== '__ans' && S.sub !== '__noans') return;
+    const pool = Q.order.flatMap(k => Q.subjects[k].items).filter(x => S.sub === '__ans' ? !isNoans(x) : isNoans(x));
+    const by = {phys:0, crop:0, ent:0};
+    pool.forEach(x => { const k = subOf(x.id); by[k] = (by[k] || 0) + 1; });
+    const add = (key, label) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'btn sm' + (S.asub === key ? ' on' : '');
+      b.textContent = label;
+      b.onclick = () => { S.asub = key; S.idx = 0; buildAsub(); buildFilters(); build(); };
+      box.appendChild(b);
+    };
+    add('all', '全部 ' + pool.length);
+    Q.order.forEach(k => add(k, Q.subjects[k].name + ' ' + (by[k] || 0)));
   }
 
   function buildFilters(){
@@ -140,6 +170,7 @@
       if (S.sub === '__wrong') msg = '错题本是空的（做错的题会进这里）';
       else if (S.sub === '__right') msg = '对题本是空的（做题时点「标为对题」把熟题收进来）';
       else if (S.sub === '__noans') msg = hide.right ? '无答案题都标成对题了（「隐藏对题」开着，可在「对题本」里看）' : '这个筛选下没有无答案题。';
+      else if (S.sub === '__ans') msg = hide.right ? '有答案题都标成对题了（「隐藏对题」开着，可在「对题本」里看）' : '这个筛选下没有有答案的题。';
       else if (hide.noans || hide.right) msg = '这个分类里没有题（「隐藏无答案」或「隐藏对题」开着，关掉看看）。';
       else msg = '这个分类里没有题。';
       $('emptytxt').textContent = msg;
@@ -149,15 +180,16 @@
     $('qcard').style.display = ''; $('empty').style.display = 'none';
     const it = S.pool[S.idx];
     const na = isNoans(it);
+    const ansMode = S.sub === '__ans';
     $('qpos').textContent = '第 ' + (S.idx+1) + ' / ' + n + ' 题';
     $('qtags').textContent = KOF(it)
-      + ((S.sub === '__wrong' || S.sub === '__right' || S.sub === '__noans') ? ' · ' + Q.subjects[subOf(it.id)].name : '')
+      + ((S.sub === '__wrong' || S.sub === '__right' || S.sub === '__noans' || S.sub === '__ans') ? ' · ' + Q.subjects[subOf(it.id)].name : '')
       + (na ? ' · 无答案' : '');
     $('qtext').textContent = it.q;
     const fb = $('fb'); fb.className = 'fb'; fb.textContent = '';
     const opts = $('opts'); opts.textContent = '';
-    $('cardrow').style.display = (it.t === 'card' && !na) ? 'flex' : 'none';
-    $('mrow').style.display = it.t === 'm' ? 'flex' : 'none';
+    $('cardrow').style.display = (it.t === 'card' && !na && !ansMode) ? 'flex' : 'none';
+    $('mrow').style.display = (it.t === 'm' && !ansMode) ? 'flex' : 'none';
     $('submitm').disabled = true;
     const mr = $('markRight');
     mr.textContent = right.has(it.id) ? '✓ 已标对题' : '标为对题';
@@ -165,11 +197,17 @@
     S.lock = false; S.sel = [];
     if (it.t !== 'card') {
       const arr = it.t === 'tf' ? ['对','错'] : (it.o || []);
+      const ansIdx = ansMode ? (it.t === 'tf' ? [it.a ? 0 : 1] : it.t === 'm' ? it.a.split('').map(c => 'ABCDEFGH'.indexOf(c)) : [it.a]) : [];
       arr.forEach((o, i) => {
         const b = document.createElement('button');
         b.type = 'button'; b.className = 'opt';
         b.innerHTML = (it.t === 'tf' ? '' : '<span class="k">' + 'ABCDEFGH'[i] + '</span>') + esc(o);
-        b.onclick = () => pick(i, b);
+        if (ansMode) {
+          b.disabled = true;
+          if (ansIdx.includes(i)) b.classList.add('right');
+        } else {
+          b.onclick = () => pick(i, b);
+        }
         opts.appendChild(b);
       });
     } else if (na) {
@@ -184,6 +222,10 @@
         opts.appendChild(b);
       });
       if (npick[it.id] != null) showNpick(it);
+    }
+    if (ansMode) {
+      fb.className = 'fb show';
+      fb.innerHTML = '<div class="big">答案：' + mdH(ansText(it)) + '</div>';
     }
   }
 
@@ -400,5 +442,5 @@
     if (e.key === 'ArrowRight') { if (!$('next').disabled) $('next').click(); }
   });
 
-  initTabs(); buildFilters(); build();
+  initTabs(); buildAsub(); buildFilters(); build();
 })();
