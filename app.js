@@ -4,7 +4,9 @@
   const NOANS = '（原卷无答案）';
   const ALL = {};
   Q.order.forEach(k => Q.subjects[k].items.forEach(x => { ALL[x.id] = x; }));
+  (Q.xh || []).forEach(x => { ALL[x.id] = x; });
   const subOf = id => id.split('-')[0];
+  const subNameOf = id => ((Q.subjects[subOf(id)] || {}).name || '徐航');
   // 原卷无官方答案：用 na 标记分类；现已补参考答案，可正常刷
   const isNoans = it => !!(it && (it.na || it.a === NOANS));
   const isAi = it => !!(it && it.ai);
@@ -120,6 +122,7 @@
     if (S.scope === 'obj') return arr.filter(x => OBJ_K.has(KOF(x)));
     if (S.scope === 'card') return arr.filter(x => !OBJ_K.has(KOF(x)));
     if (S.scope === 'ai') return arr.filter(isAi);
+    if (S.scope === 'xh') return (Q.xh || []).slice();
     return arr;
   }
 
@@ -185,6 +188,7 @@
     add('obj', '客观题 ' + nObj);
     add('card', '主观/填空 ' + nCard);
     if (nAi) add('ai', 'AI待核 ' + nAi);
+    if (S.sub === 'phys' && Q.xh && Q.xh.length) add('xh', '徐航 ' + Q.xh.length);
   }
 
   function buildAsub(){
@@ -209,6 +213,7 @@
     const base = baseItems();
     const counts = {};
     base.forEach(x => { const k = KOF(x); counts[k] = (counts[k] || 0) + 1; });
+    if (S.filter !== 'all' && !Object.prototype.hasOwnProperty.call(counts, S.filter)) S.filter = 'all';
     const add = (key, label) => {
       const b = document.createElement('button');
       b.type = 'button'; b.className = 'btn sm' + (S.filter === key ? ' on' : '');
@@ -270,7 +275,8 @@
     const ansMode = S.sub === '__ans';
     $('qpos').textContent = '第 ' + (S.idx+1) + ' / ' + n + ' 题';
     $('qtags').textContent = KOF(it)
-      + ((S.sub === '__wrong' || S.sub === '__right' || S.sub === '__noans' || S.sub === '__ans') ? ' · ' + Q.subjects[subOf(it.id)].name : '')
+      + ((S.sub === '__wrong' || S.sub === '__right' || S.sub === '__noans' || S.sub === '__ans') ? ' · ' + subNameOf(it.id) : '')
+      + (subOf(it.id) === 'xh' ? ' · 徐航' : '')
       + (na ? (isAi(it) ? ' · 原卷无·AI答' : ' · 原卷无·参考') : '')
       + (isAi(it) && !na ? ' · AI答' : '');
     $('qtext').innerHTML = qH(displayQ(it));
@@ -499,7 +505,7 @@
       const d = document.createElement('div'); d.className = 'qcard wrow';
       const m = document.createElement('div'); m.className = 'wmeta';
       const mk = (txt, cls) => { const s = document.createElement('span'); s.className = 'wtag' + (cls ? ' ' + cls : ''); s.textContent = txt; return s; };
-      m.appendChild(mk(Q.subjects[subOf(id)].name, 'wsub'));
+      m.appendChild(mk(subNameOf(id), 'wsub'));
       m.appendChild(mk(KOF(it)));
       d.appendChild(m);
       const q = document.createElement('div'); q.className = 'wq'; q.textContent = displayQ(it); d.appendChild(q);
@@ -558,7 +564,7 @@
     const qs = rNorm(q);
     if (!qs) return [];
     const toks = qs.split(' ').filter(Boolean);
-    const arr = Q.order.flatMap(k => Q.subjects[k].items);
+    const arr = Q.order.flatMap(k => Q.subjects[k].items).concat(Q.xh || []);
     const scored = [];
     for (const it of arr) {
       const qt = String(it.q || '');
@@ -617,7 +623,7 @@
       b.type = 'button'; b.className = 'qr';
       const tag = document.createElement('span'); tag.className = 'qrt'; tag.textContent = KOF(it);
       const sb = document.createElement('span'); sb.className = 'qrs';
-      sb.textContent = Q.subjects[subOf(it.id)].name + (isNoans(it) ? ' · 原卷无' : '') + (isAi(it) ? ' · AI答' : '');
+      sb.textContent = subNameOf(it.id) + (isNoans(it) ? ' · 原卷无' : '') + (isAi(it) ? ' · AI答' : '');
       const qd = document.createElement('span'); qd.className = 'qrq';
       qd.innerHTML = rHl(rSnip(displayQ(it), toks), toks);
       b.appendChild(tag); b.appendChild(sb); b.appendChild(qd);
@@ -628,11 +634,16 @@
   }
   function gotoItem(it) {
     const sub = subOf(it.id);
-    S.sub = sub; S.filter = 'all'; S.scope = 'all'; S.one = null; S.asub = 'all';
+    const isXh = sub === 'xh';
+    S.sub = isXh ? 'phys' : sub;
+    S.scope = isXh ? 'xh' : 'all';
+    S.filter = 'all'; S.one = null; S.asub = 'all';
     let dirty = false;
-    if (isNoans(it) && hide.noans) { hide.noans = false; dirty = true; }
-    if (right.has(it.id) && hide.right) { hide.right = false; dirty = true; }
-    if (isAi(it) && hide.ai) { hide.ai = false; dirty = true; }
+    if (!isXh) {
+      if (isNoans(it) && hide.noans) { hide.noans = false; dirty = true; }
+      if (right.has(it.id) && hide.right) { hide.right = false; dirty = true; }
+      if (isAi(it) && hide.ai) { hide.ai = false; dirty = true; }
+    }
     if (dirty) saveHide();
     $('wrongarea').style.display = 'none'; $('quizarea').style.display = '';
     buildAsub(); buildScope(); buildFilters(); build(); updateTabs();
