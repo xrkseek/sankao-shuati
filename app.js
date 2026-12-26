@@ -39,7 +39,7 @@
   const S = {sub:'phys', filter:'all', order:'shuf', idx:0, pool:[], answered:0, correct:0, streak:0, lock:false, sel:[], wsub:'all', one:null, asub:'all', scope:'all'};
   const OBJ_K = new Set(['单选','多选','判断']);
 
-  const KORD = ['单选','多选','判断','填空','定义','名词解释','简答','论述','问答'];
+  const KORD = ['单选','多选','判断','填空','定义','名词解释','简答','计算','论述','问答'];
   const KOF = it => it.k || ({s:'单选', m:'多选', tf:'判断', card:'背题卡'}[it.t] || '其他');
   // 渲染模式以题型 k 为准（避免历史数据 t/k 错位导致「标着单选却按背题卡画」）
   const modeOf = it => {
