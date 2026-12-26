@@ -15,12 +15,20 @@
 </header>
 <main class="narrow">
   <div id="quizarea">
+    <div class="qsearch">
+      <input type="search" id="qsearch" placeholder="搜题：输入关键词（如 光敏色素 / 糖酵解 / IAA）" autocomplete="off" spellcheck="false" aria-label="搜题">
+      <button type="button" class="btn sm" id="qsearchGo">搜索</button>
+    </div>
+    <div class="qrlist" id="qrlist" hidden></div>
     <div class="qmeta">
       <span id="qpos"></span>
       <span id="qtags"></span>
       <span id="streak"></span>
     </div>
-    <div class="pbar"><i id="pbar"></i></div>
+    <div class="qjump" id="qjump">
+      <input type="range" id="qslider" min="0" max="0" step="1" value="0" aria-label="题目进度条，拖动或点击跳题">
+      <span class="jnum" id="jnum"></span>
+    </div>
     <div class="qcard" id="qcard">
       <div class="qtext" id="qtext"></div>
       <div class="opts" id="opts"></div>

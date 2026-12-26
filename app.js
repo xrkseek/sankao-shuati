@@ -236,7 +236,14 @@
 
   function render(){
     const n = S.pool.length;
-    $('pbar').style.width = n ? ((S.idx+1)/n*100) + '%' : '0%';
+    const sl = $('qslider'), jn = $('jnum'), jw = $('qjump');
+    if (sl) {
+      sl.max = Math.max(0, n - 1);
+      sl.value = Math.min(S.idx, Math.max(0, n - 1));
+      sl.disabled = n <= 1;
+    }
+    if (jn) jn.textContent = n ? ((S.idx + 1) + ' / ' + n) : '';
+    if (jw) jw.style.display = n ? '' : 'none';
     updateScore();
     $('ordSeq').classList.toggle('on', S.order === 'seq');
     $('ordShuf').classList.toggle('on', S.order === 'shuf');
@@ -432,6 +439,19 @@
 
   $('prev').onclick = () => { if (S.idx > 0) { S.idx--; render(); window.scrollTo(0,0); } };
   $('next').onclick = () => { if (S.idx < S.pool.length-1) { S.idx++; render(); window.scrollTo(0,0); } };
+
+  const qslider = $('qslider');
+  if (qslider) {
+    qslider.addEventListener('input', () => {
+      const n = S.pool.length;
+      if (n <= 1) return;
+      const v = Math.min(n - 1, Math.max(0, parseInt(qslider.value, 10) || 0));
+      if (v === S.idx) return;
+      S.idx = v;
+      render();
+    });
+    qslider.addEventListener('change', () => window.scrollTo(0, 0));
+  }
   $('ordSeq').onclick = () => { S.order = 'seq'; S.idx = 0; build(); };
   $('ordShuf').onclick = () => { S.order = 'shuf'; S.idx = 0; build(); };
   $('resetBtn').onclick = () => { if (confirm('清空错题本、对题本、无答案选择记录和答题统计？')) { wrong.clear(); right.clear(); npick = {}; saveWrong(); saveRight(); saveNpick(); S.answered = 0; S.correct = 0; S.streak = 0; S.idx = 0; buildFilters(); build(); updateTabs(); } };
@@ -524,6 +544,125 @@
     if (e.key === 'ArrowLeft') { if (!$('prev').disabled) $('prev').click(); }
     if (e.key === 'ArrowRight') { if (!$('next').disabled) $('next').click(); }
   });
+
+  // ==== 搜题：关键词模糊检索（空格分词，子串/子序列模糊）→ 点击跳题 ====
+  const SH = { timer: 0 };
+  const rEscRe = t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const rNorm = s => String(s == null ? '' : s).replace(/[\s\u00a0]+/g, ' ').trim().toLowerCase();
+  function rSubseq(hay, tok) {
+    let i = 0;
+    for (const ch of hay) { if (ch === tok[i]) i++; if (i >= tok.length) return true; }
+    return false;
+  }
+  function searchItems(q) {
+    const qs = rNorm(q);
+    if (!qs) return [];
+    const toks = qs.split(' ').filter(Boolean);
+    const arr = Q.order.flatMap(k => Q.subjects[k].items);
+    const scored = [];
+    for (const it of arr) {
+      const qt = String(it.q || '');
+      const lowQ = qt.toLowerCase();
+      const opt = (it.o || []).join(' ');
+      const ans = it.a === true ? '对' : it.a === false ? '错' : (typeof it.a === 'string' ? it.a : '');
+      const hay = (qt + ' ' + opt + ' ' + ans + ' ' + (it.ref || '') + ' ' + it.id).toLowerCase();
+      let score = 0, ok = true;
+      for (const t of toks) {
+        if (hay.indexOf(t) >= 0) {
+          score += lowQ.includes(t) ? 120 : 30;
+          if (lowQ.startsWith(t)) score += 20;
+        } else if (t.length >= 2 && rSubseq(lowQ, t)) {
+          score += 6;
+        } else { ok = false; break; }
+      }
+      if (!ok) continue;
+      score += Math.max(0, 40 - qt.length / 4);
+      scored.push({ it, score });
+    }
+    scored.sort((a, b) => b.score - a.score || (a.it.id < b.it.id ? -1 : 1));
+    return scored.slice(0, 80).map(x => x.it);
+  }
+  function rHl(text, toks) {
+    let h = esc(text);
+    if (!toks.length) return h;
+    const rx = new RegExp('(' + toks.map(rEscRe).sort((a, b) => b.length - a.length).join('|') + ')', 'gi');
+    return h.replace(rx, '<mark>$1</mark>');
+  }
+  function rSnip(text, toks) {
+    if (text.length <= 100) return text;
+    const low = text.toLowerCase();
+    let pos = -1;
+    for (const t of toks) { const p = low.indexOf(t); if (p >= 0 && (pos < 0 || p < pos)) pos = p; }
+    if (pos < 0) return text.slice(0, 100) + '…';
+    const st = Math.max(0, pos - 32);
+    const en = Math.min(text.length, st + 110);
+    return (st > 0 ? '…' : '') + text.slice(st, en) + (en < text.length ? '…' : '');
+  }
+  function renderSearch(q) {
+    const box = $('qrlist'); if (!box) return;
+    const toks = rNorm(q).split(' ').filter(Boolean);
+    if (!toks.length) { box.hidden = true; box.textContent = ''; return; }
+    const res = searchItems(q);
+    box.textContent = '';
+    if (!res.length) {
+      const e = document.createElement('div'); e.className = 'qempty';
+      e.textContent = '没搜到相关题目，换个关键词试试。';
+      box.appendChild(e); box.hidden = false; return;
+    }
+    const hd = document.createElement('div'); hd.className = 'qrh';
+    hd.textContent = '找到 ' + res.length + ' 题' + (res.length >= 80 ? '（只显示前 80 条）' : '') + ' · 点击跳题';
+    box.appendChild(hd);
+    res.forEach(it => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'qr';
+      const tag = document.createElement('span'); tag.className = 'qrt'; tag.textContent = KOF(it);
+      const sb = document.createElement('span'); sb.className = 'qrs';
+      sb.textContent = Q.subjects[subOf(it.id)].name + (isNoans(it) ? ' · 原卷无' : '') + (isAi(it) ? ' · AI答' : '');
+      const qd = document.createElement('span'); qd.className = 'qrq';
+      qd.innerHTML = rHl(rSnip(displayQ(it), toks), toks);
+      b.appendChild(tag); b.appendChild(sb); b.appendChild(qd);
+      b.onclick = () => gotoItem(it);
+      box.appendChild(b);
+    });
+    box.hidden = false;
+  }
+  function gotoItem(it) {
+    const sub = subOf(it.id);
+    S.sub = sub; S.filter = 'all'; S.scope = 'all'; S.one = null; S.asub = 'all';
+    let dirty = false;
+    if (isNoans(it) && hide.noans) { hide.noans = false; dirty = true; }
+    if (right.has(it.id) && hide.right) { hide.right = false; dirty = true; }
+    if (isAi(it) && hide.ai) { hide.ai = false; dirty = true; }
+    if (dirty) saveHide();
+    $('wrongarea').style.display = 'none'; $('quizarea').style.display = '';
+    buildAsub(); buildScope(); buildFilters(); build(); updateTabs();
+    const i = S.pool.findIndex(x => x.id === it.id);
+    if (i >= 0) S.idx = i;
+    render();
+    window.scrollTo(0, 0);
+    $('qrlist').hidden = true;
+    const inp = $('qsearch'); if (inp) inp.value = '';
+  }
+  (function initSearch(){
+    const inp = $('qsearch'); if (!inp) return;
+    const run = () => renderSearch(inp.value);
+    inp.addEventListener('input', () => { clearTimeout(SH.timer); SH.timer = setTimeout(run, 120); });
+    inp.addEventListener('focus', () => { if (inp.value.trim()) run(); });
+    inp.addEventListener('keydown', ev => {
+      if (ev.key === 'Enter') {
+        ev.preventDefault(); clearTimeout(SH.timer); run();
+        const f = $('qrlist').querySelector('.qr'); if (f) f.click();
+      } else if (ev.key === 'Escape') {
+        inp.value = ''; $('qrlist').hidden = true;
+      }
+    });
+    const go = $('qsearchGo');
+    if (go) go.onclick = () => { clearTimeout(SH.timer); run(); inp.focus(); };
+    document.addEventListener('click', ev => {
+      if (!ev.target.closest || ev.target.closest('#qrlist') || ev.target.closest('.qsearch')) return;
+      $('qrlist').hidden = true;
+    });
+  })();
 
   initTabs(); buildAsub(); buildScope(); buildFilters(); build();
 })();
