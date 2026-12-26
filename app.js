@@ -188,7 +188,7 @@
     add('obj', '客观题 ' + nObj);
     add('card', '主观/填空 ' + nCard);
     if (nAi) add('ai', 'AI待核 ' + nAi);
-    if (S.sub === 'phys' && Q.xh && Q.xh.length) add('xh', '徐航 ' + Q.xh.length);
+    if (S.sub === 'phys' && Q.xh && Q.xh.length) add('xh', '徐航');
   }
 
   function buildAsub(){
