@@ -55,6 +55,13 @@
   // 填空可见横线：把 （　　）/（ ）/____ 画成下划线槽（避免套娃括号）
   const qH = s => esc(String(s == null ? '' : s).replace(/\u00a0/g, ' '))
     .replace(/（{1,2}\s*　*\s*）{1,2}|\(\s*\)|_{2,}|＿{2,}|—{3,}|－{3,}/g, '<span class="blank" aria-hidden="true">　　</span>');
+  // 表格题：item.tbl = {cols:[...], rows:[[...]]} → 渲染为真表格
+  function tblHtml(t){
+    if (!t || !t.cols || !t.rows) return '';
+    let h = '<div class="tblwrap"><table class="qtable"><thead><tr>' + t.cols.map(c => '<th>' + esc(c) + '</th>').join('') + '</tr></thead><tbody>';
+    for (const r of t.rows) h += '<tr>' + r.map(v => '<td>' + esc(v) + '</td>').join('') + '</tr>';
+    return h + '</tbody></table></div>';
+  }
   // 名词解释/定义短题干：界面加题型前缀，数据题干保持词条本身
   const displayQ = it => {
     const k = KOF(it);
@@ -285,7 +292,7 @@
       + subTag
       + (na ? (isAi(it) ? ' · 原卷无·AI答' : ' · 原卷无·参考') : '')
       + (isAi(it) && !na ? ' · AI答' : '');
-    $('qtext').innerHTML = qH(displayQ(it));
+    $('qtext').innerHTML = qH(displayQ(it)) + tblHtml(it.tbl);
     const fb = $('fb'); fb.className = 'fb'; fb.textContent = '';
     const opts = $('opts'); opts.textContent = '';
     const mode = modeOf(it);
@@ -515,7 +522,7 @@
       m.appendChild(mk(subNameOf(id), 'wsub'));
       m.appendChild(mk(KOF(it)));
       d.appendChild(m);
-      const q = document.createElement('div'); q.className = 'wq'; q.textContent = displayQ(it); d.appendChild(q);
+      const q = document.createElement('div'); q.className = 'wq'; q.innerHTML = qH(displayQ(it)) + tblHtml(it.tbl); d.appendChild(q);
       const row = document.createElement('div'); row.className = 'wbtns';
       const fb = document.createElement('div'); fb.className = 'fb';
       const mkBtn = (txt, fn, cls) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn sm' + (cls ? ' ' + cls : ''); b.textContent = txt; b.onclick = fn; return b; };

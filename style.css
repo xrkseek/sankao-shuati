@@ -343,3 +343,10 @@ main{padding-bottom:112px}
   .qsearch input{font-size:16px;min-height:44px}
   .qrlist .qr{font-size:14px}
 }
+
+/* 表格题（item.tbl） */
+.tblwrap{overflow-x:auto;margin:12px 0 4px;border:1px solid var(--line);border-radius:4px;background:#fff}
+.qtable{border-collapse:collapse;width:100%;font-size:13.5px;line-height:1.5}
+.qtable th,.qtable td{border:1px solid var(--line);padding:6px 10px;text-align:center;white-space:nowrap}
+.qtable th{background:var(--soft);font-weight:600;color:var(--ink)}
+.qtable tbody tr:nth-child(even){background:#fafbf9}
