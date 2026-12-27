@@ -5,8 +5,9 @@
   const ALL = {};
   Q.order.forEach(k => Q.subjects[k].items.forEach(x => { ALL[x.id] = x; }));
   (Q.xh || []).forEach(x => { ALL[x.id] = x; });
+  (Q.ncm || []).forEach(x => { ALL[x.id] = x; });
   const subOf = id => id.split('-')[0];
-  const subNameOf = id => ((Q.subjects[subOf(id)] || {}).name || '徐航');
+  const subNameOf = id => (subOf(id) === 'ncm' ? '农虫慕课' : ((Q.subjects[subOf(id)] || {}).name || '徐航'));
   // 原卷无官方答案：用 na 标记分类；现已补参考答案，可正常刷
   const isNoans = it => !!(it && (it.na || it.a === NOANS));
   const isAi = it => !!(it && it.ai);
@@ -123,6 +124,7 @@
     if (S.scope === 'card') return arr.filter(x => !OBJ_K.has(KOF(x)));
     if (S.scope === 'ai') return arr.filter(isAi);
     if (S.scope === 'xh') return (Q.xh || []).slice();
+    if (S.scope === 'ncm') return (Q.ncm || []).slice();
     return arr;
   }
 
@@ -189,6 +191,7 @@
     add('card', '主观/填空 ' + nCard);
     if (nAi) add('ai', 'AI待核 ' + nAi);
     if (S.sub === 'phys' && Q.xh && Q.xh.length) add('xh', '徐航');
+    if (S.sub === 'ent' && Q.ncm && Q.ncm.length) add('ncm', '农虫慕课');
   }
 
   function buildAsub(){
@@ -274,9 +277,11 @@
     // 「有答案」页：看答案模式；「原卷无答案」页：按参考答案正常刷+计分
     const ansMode = S.sub === '__ans';
     $('qpos').textContent = '第 ' + (S.idx+1) + ' / ' + n + ' 题';
+    const subTag = (S.sub === '__wrong' || S.sub === '__right' || S.sub === '__noans' || S.sub === '__ans')
+      ? (' · ' + subNameOf(it.id))
+      : (subOf(it.id) === 'xh' ? ' · 徐航' : subOf(it.id) === 'ncm' ? ' · 农虫慕课' : '');
     $('qtags').textContent = KOF(it)
-      + ((S.sub === '__wrong' || S.sub === '__right' || S.sub === '__noans' || S.sub === '__ans') ? ' · ' + subNameOf(it.id) : '')
-      + (subOf(it.id) === 'xh' ? ' · 徐航' : '')
+      + subTag
       + (na ? (isAi(it) ? ' · 原卷无·AI答' : ' · 原卷无·参考') : '')
       + (isAi(it) && !na ? ' · AI答' : '');
     $('qtext').innerHTML = qH(displayQ(it));
@@ -481,13 +486,14 @@
     const isRight = S.sub === '__right';
     const set = isRight ? right : wrong;
     const ids = [...set].filter(id => ALL[id]);
-    const by = {phys:0, crop:0, ent:0}; ids.forEach(id => by[subOf(id)]++);
+    const by = {}; ids.forEach(id => { const k = subOf(id); by[k] = (by[k] || 0) + 1; });
+    const nameKey = k => k === 'xh' ? '徐航' : k === 'ncm' ? '农虫慕课' : ((Q.subjects[k] || {}).name || k);
     $('wtitle').textContent = isRight ? '对题本' : '错题本';
     $('wgo').textContent = isRight ? '开始对题自测' : '开始错题自测';
     $('wclear').textContent = isRight ? '清空对题本' : '清空错题本';
-    $('wsum').textContent = '共 ' + ids.length + ' 题 · 植物生理学 ' + by.phys + ' · 作物栽培学 ' + by.crop + ' · 农业昆虫学 ' + by.ent;
+    $('wsum').textContent = '共 ' + ids.length + ' 题' + Object.keys(by).map(k => ' · ' + nameKey(k) + ' ' + by[k]).join('');
     const fl = $('wfl'); fl.textContent = '';
-    [['all', '全部 ' + ids.length]].concat(Q.order.map(k => [k, Q.subjects[k].name + ' ' + by[k]])).forEach(([k, lab]) => {
+    [['all', '全部 ' + ids.length]].concat(Q.order.map(k => [k, Q.subjects[k].name + ' ' + (by[k] || 0)]), Object.keys(by).filter(k => Q.order.indexOf(k) < 0).map(k => [k, nameKey(k) + ' ' + by[k]])).forEach(([k, lab]) => {
       const b = document.createElement('button');
       b.type = 'button'; b.className = 'btn sm' + (S.wsub === k ? ' on' : '');
       b.textContent = lab; b.onclick = () => { S.wsub = k; renderBook(); };
@@ -564,7 +570,7 @@
     const qs = rNorm(q);
     if (!qs) return [];
     const toks = qs.split(' ').filter(Boolean);
-    const arr = Q.order.flatMap(k => Q.subjects[k].items).concat(Q.xh || []);
+    const arr = Q.order.flatMap(k => Q.subjects[k].items).concat(Q.xh || [], Q.ncm || []);
     const scored = [];
     for (const it of arr) {
       const qt = String(it.q || '');
@@ -635,11 +641,12 @@
   function gotoItem(it) {
     const sub = subOf(it.id);
     const isXh = sub === 'xh';
-    S.sub = isXh ? 'phys' : sub;
-    S.scope = isXh ? 'xh' : 'all';
+    const isNcm = sub === 'ncm';
+    S.sub = isXh ? 'phys' : isNcm ? 'ent' : sub;
+    S.scope = isXh ? 'xh' : isNcm ? 'ncm' : 'all';
     S.filter = 'all'; S.one = null; S.asub = 'all';
     let dirty = false;
-    if (!isXh) {
+    if (!isXh && !isNcm) {
       if (isNoans(it) && hide.noans) { hide.noans = false; dirty = true; }
       if (right.has(it.id) && hide.right) { hide.right = false; dirty = true; }
       if (isAi(it) && hide.ai) { hide.ai = false; dirty = true; }
