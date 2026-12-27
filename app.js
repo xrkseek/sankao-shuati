@@ -7,7 +7,7 @@
   (Q.xh || []).forEach(x => { ALL[x.id] = x; });
   (Q.ncm || []).forEach(x => { ALL[x.id] = x; });
   const subOf = id => id.split('-')[0];
-  const subNameOf = id => (subOf(id) === 'ncm' ? '农虫慕课' : ((Q.subjects[subOf(id)] || {}).name || '徐航'));
+  const subNameOf = id => (subOf(id) === 'ncm' ? '焦雅' : ((Q.subjects[subOf(id)] || {}).name || '徐航'));
   // 原卷无官方答案：用 na 标记分类；现已补参考答案，可正常刷
   const isNoans = it => !!(it && (it.na || it.a === NOANS));
   const isAi = it => !!(it && it.ai);
@@ -191,7 +191,7 @@
     add('card', '主观/填空 ' + nCard);
     if (nAi) add('ai', 'AI待核 ' + nAi);
     if (S.sub === 'phys' && Q.xh && Q.xh.length) add('xh', '徐航');
-    if (S.sub === 'ent' && Q.ncm && Q.ncm.length) add('ncm', '农虫慕课');
+    if (S.sub === 'ent' && Q.ncm && Q.ncm.length) add('ncm', '焦雅');
   }
 
   function buildAsub(){
@@ -279,7 +279,7 @@
     $('qpos').textContent = '第 ' + (S.idx+1) + ' / ' + n + ' 题';
     const subTag = (S.sub === '__wrong' || S.sub === '__right' || S.sub === '__noans' || S.sub === '__ans')
       ? (' · ' + subNameOf(it.id))
-      : (subOf(it.id) === 'xh' ? ' · 徐航' : subOf(it.id) === 'ncm' ? ' · 农虫慕课' : '');
+      : (subOf(it.id) === 'xh' ? ' · 徐航' : subOf(it.id) === 'ncm' ? ' · 焦雅' : '');
     $('qtags').textContent = KOF(it)
       + subTag
       + (na ? (isAi(it) ? ' · 原卷无·AI答' : ' · 原卷无·参考') : '')
@@ -487,7 +487,7 @@
     const set = isRight ? right : wrong;
     const ids = [...set].filter(id => ALL[id]);
     const by = {}; ids.forEach(id => { const k = subOf(id); by[k] = (by[k] || 0) + 1; });
-    const nameKey = k => k === 'xh' ? '徐航' : k === 'ncm' ? '农虫慕课' : ((Q.subjects[k] || {}).name || k);
+    const nameKey = k => k === 'xh' ? '徐航' : k === 'ncm' ? '焦雅' : ((Q.subjects[k] || {}).name || k);
     $('wtitle').textContent = isRight ? '对题本' : '错题本';
     $('wgo').textContent = isRight ? '开始对题自测' : '开始错题自测';
     $('wclear').textContent = isRight ? '清空对题本' : '清空错题本';
