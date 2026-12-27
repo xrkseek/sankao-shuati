@@ -117,7 +117,7 @@
     const sc = $('scoperow');
     if (sc) sc.style.display = (S.sub === '__wrong' || S.sub === '__right') ? 'none' : '';
     const fsb = $('fsbtn');
-    if (fsb) fsb.style.display = (S.sub === '__ans') ? '' : 'none';
+    if (fsb) fsb.style.display = (S.sub === '__wrong' || S.sub === '__right') ? 'none' : '';
   }
 
   function switchSub(k){
@@ -271,8 +271,7 @@
     }
     if (jn) jn.textContent = n ? ((S.idx + 1) + ' / ' + n) : '';
     if (jw) jw.style.display = n ? '' : 'none';
-    syncFs();
-    if (fsOn) { const qc0 = $('qcard'); if (qc0) qc0.scrollTop = 0; }
+    if (fsOn) fsUpdate();
     updateScore();
     $('ordSeq').classList.toggle('on', S.order === 'seq');
     $('ordShuf').classList.toggle('on', S.order === 'shuf');
@@ -570,25 +569,60 @@
     }
   };
 
-  // ==== 全屏背题（「有答案」页）：一题一屏 + 底部固定进度条，Esc 退出 ====
-  let fsOn = false;
-  function syncFs(){
-    const n = S.pool.length;
-    const fsl = $('fsSlider'), fsn = $('fsNum');
-    if (fsl) { fsl.max = Math.max(0, n - 1); fsl.value = Math.min(S.idx, Math.max(0, n - 1)); fsl.disabled = n <= 1; }
-    if (fsn) fsn.textContent = n ? ((S.idx + 1) + ' / ' + n) : '';
-    if ($('fsPrev')) $('fsPrev').disabled = S.idx <= 0;
-    if ($('fsNext')) $('fsNext').disabled = S.idx >= n - 1;
-    const fr = $('fsRight'), it = S.pool[S.idx];
-    if (fr) {
-      const on = !!(it && right.has(it.id));
-      fr.textContent = on ? '✓ 已标对题' : '标为对题';
-      fr.classList.toggle('on', on);
+  // ==== 全屏卷子模式（「有答案」页）：一屏多题按序号排，底部横向进度条控制竖向滚动，Esc 退出 ====
+  let fsOn = false, fsLock = false;
+  function fsItemHtml(it, i){
+    return '<section class="fsitem" data-i="' + i + '">'
+      + '<div class="fq"><span class="fsno">' + (i + 1) + '.</span>' + qH(displayQ(it)) + tblHtml(it.tbl) + '</div>'
+      + '<div class="fa">' + esc(refLabel(it)) + '：' + mdH(ansText(it)) + '</div>'
+      + (it.ref ? '<div class="fref">' + esc(it.ref) + '</div>' : '')
+      + '</section>';
+  }
+  function fsLabel(){
+    const parts = [];
+    if (S.sub === '__ans') {
+      parts.push(S.asub === 'all' ? '有答案' : (S.asub === 'xh' ? '徐航' : S.asub === 'ncm' ? '焦雅' : ((Q.subjects[S.asub] || {}).name || S.asub)));
+    } else {
+      parts.push((Q.subjects[S.sub] || {}).name || S.sub);
+      const sc = { obj: '客观题', card: '主观/填空', ai: 'AI待核', xh: '徐航', ncm: '焦雅' }[S.scope];
+      if (sc) parts.push(sc);
+      if (S.filter !== 'all') parts.push(S.filter);
+    }
+    return parts.join(' · ');
+  }
+  function fsBuild(){
+    const box = $('fslist'); if (!box) return;
+    const head = $('fshead');
+    if (head) {
+      head.innerHTML = '<b>全屏卷子</b><span>' + esc(fsLabel()) + ' · ' + S.pool.length + ' 题</span><span class="fspan">← → 翻屏 · Esc 退出</span>';
+    }
+    box.innerHTML = S.pool.map(fsItemHtml).join('');
+    box.scrollTop = 0;
+    fsUpdate();
+  }
+  function fsUpdate(){
+    const box = $('fslist'), sl = $('fsSlider'), nm = $('fsNum');
+    if (!box) return;
+    const max = Math.max(0, box.scrollHeight - box.clientHeight);
+    if (sl) {
+      sl.disabled = max <= 0;
+      const v = max > 0 ? Math.round(box.scrollTop / max * 1000) : 0;
+      if (document.activeElement !== sl || !fsLock) sl.value = v;
+    }
+    const kids = box.children;
+    if (nm) {
+      let cur = 0;
+      if (kids.length) {
+        let lo = 0, hi = kids.length - 1;
+        const y = box.scrollTop + 12;
+        while (lo <= hi) { const m = (lo + hi) >> 1; if (kids[m].offsetTop <= y) { cur = m; lo = m + 1; } else hi = m - 1; }
+      }
+      nm.textContent = kids.length ? ((cur + 1) + ' / ' + kids.length) : '';
     }
   }
   function fsEnter(){
-    if (S.sub !== '__ans' || !S.pool.length) return;
-    fsOn = true; document.body.classList.add('fs'); syncFs();
+    if (!S.pool.length) return;
+    fsOn = true; document.body.classList.add('fs'); fsBuild();
     try {
       if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
         const p = document.documentElement.requestFullscreen();
@@ -609,20 +643,30 @@
   }
   if ($('fsbtn')) $('fsbtn').onclick = fsEnter;
   if ($('fsExit')) $('fsExit').onclick = fsExit;
-  if ($('fsPrev')) $('fsPrev').onclick = () => { const b = $('prev'); if (b) b.click(); };
-  if ($('fsNext')) $('fsNext').onclick = () => { const b = $('next'); if (b) b.click(); };
-  if ($('fsRight')) $('fsRight').onclick = () => { const b = $('markRight'); if (b) b.click(); syncFs(); };
+  if ($('fslist')) $('fslist').addEventListener('scroll', () => { if (fsOn) fsUpdate(); }, { passive: true });
   if ($('fsSlider')) $('fsSlider').addEventListener('input', () => {
-    const n = S.pool.length;
-    if (n <= 1) return;
-    const v = Math.min(n - 1, Math.max(0, parseInt($('fsSlider').value, 10) || 0));
-    if (v === S.idx) return;
-    S.idx = v; render();
+    const box = $('fslist'); if (!box || !fsOn) return;
+    const max = Math.max(0, box.scrollHeight - box.clientHeight);
+    fsLock = true;
+    box.scrollTop = Math.round(parseInt($('fsSlider').value, 10) / 1000 * max);
+    fsLock = false;
+    fsUpdate();
   });
   document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && fsOn) fsExit(); });
 
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && fsOn) { fsExit(); return; }
+    if (fsOn) {
+      if (e.key === 'Escape') { fsExit(); return; }
+      const box = $('fslist');
+      if (box) {
+        const step = Math.round((box.clientHeight || innerHeight) * 0.85);
+        if (e.key === 'ArrowDown' || e.key === 'PageDown' || e.key === 'ArrowRight') { e.preventDefault(); box.scrollBy({ top: step, behavior: 'smooth' }); return; }
+        if (e.key === 'ArrowUp' || e.key === 'PageUp' || e.key === 'ArrowLeft') { e.preventDefault(); box.scrollBy({ top: -step, behavior: 'smooth' }); return; }
+        if (e.key === 'Home') { e.preventDefault(); box.scrollTop = 0; return; }
+        if (e.key === 'End') { e.preventDefault(); box.scrollTop = box.scrollHeight; return; }
+      }
+      return;
+    }
     const t = e.target;
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
     if ($('quizarea').style.display === 'none') return;

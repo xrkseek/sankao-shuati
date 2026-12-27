@@ -89,14 +89,13 @@
     <div id="wlist"></div>
   </div>
 </main>
-<div id="fsbar" aria-label="全屏导航">
-  <button type="button" class="btn sm" id="fsPrev">← 上一题</button>
-  <input type="range" id="fsSlider" min="0" max="0" step="1" value="0" aria-label="题号进度条，拖动跳题">
+<div id="fshead" aria-hidden="true"></div>
+<div id="fslist" aria-label="全屏卷子"></div>
+<div id="fsbar" aria-label="全屏卷子导航">
   <span class="fnum" id="fsNum"></span>
-  <button type="button" class="btn sm" id="fsNext">下一题 →</button>
-  <button type="button" class="btn sm" id="fsRight">标为对题</button>
+  <input type="range" id="fsSlider" min="0" max="1000" step="1" value="0" aria-label="横向进度条：拖动调整竖向滚动位置">
   <button type="button" class="btn sm" id="fsExit">退出 (Esc)</button>
-  <span class="fhint">← → 翻题 · 拖动进度条跳题</span>
+  <span class="fhint">滚动 / ← → 翻屏 · Esc 退出</span>
 </div>
 <script src="data.js"></script>
 <script src="app.js"></script>
