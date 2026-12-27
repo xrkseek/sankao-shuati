@@ -12,7 +12,7 @@
   const isNoans = it => !!(it && (it.na || it.a === NOANS));
   const isAi = it => !!(it && it.ai);
   const NOANS_TOTAL = Q.order.reduce((n, k) => n + Q.subjects[k].items.filter(isNoans).length, 0);
-  const ANS_TOTAL = Q.order.reduce((n, k) => n + Q.subjects[k].items.length, 0);
+  const ANS_TOTAL = Q.order.reduce((n, k) => n + Q.subjects[k].items.length, 0) + (Q.xh || []).length + (Q.ncm || []).length;
   const refLabel = it => isAi(it) ? '参考答案（AI）' : (isNoans(it) ? '参考答案' : '答案');
 
   const loadSet = key => {
@@ -116,6 +116,8 @@
     $('asubrow').style.display = (S.sub === '__ans' || S.sub === '__noans') ? '' : 'none';
     const sc = $('scoperow');
     if (sc) sc.style.display = (S.sub === '__wrong' || S.sub === '__right') ? 'none' : '';
+    const fsb = $('fsbtn');
+    if (fsb) fsb.style.display = (S.sub === '__ans') ? '' : 'none';
   }
 
   function switchSub(k){
@@ -130,14 +132,14 @@
     if (S.scope === 'obj') return arr.filter(x => OBJ_K.has(KOF(x)));
     if (S.scope === 'card') return arr.filter(x => !OBJ_K.has(KOF(x)));
     if (S.scope === 'ai') return arr.filter(isAi);
-    if (S.scope === 'xh') return (Q.xh || []).slice();
-    if (S.scope === 'ncm') return (Q.ncm || []).slice();
+    if (S.scope === 'xh') return arr.filter(x => subOf(x.id) === 'xh');
+    if (S.scope === 'ncm') return arr.filter(x => subOf(x.id) === 'ncm');
     return arr;
   }
 
   function baseItems(){
     if (S.sub === '__ans') {
-      let arr = Q.order.flatMap(k => Q.subjects[k].items);
+      let arr = Q.order.flatMap(k => Q.subjects[k].items).concat(Q.xh || [], Q.ncm || []);
       if (S.asub !== 'all') arr = arr.filter(x => subOf(x.id) === S.asub);
       if (hide.right) arr = arr.filter(x => !right.has(x.id));
       if (hide.ai) arr = arr.filter(x => !isAi(x));
@@ -153,9 +155,11 @@
     if (S.sub === '__wrong' || S.sub === '__right') {
       const set = S.sub === '__wrong' ? wrong : right;
       if (S.one) return S.one.map(id => ALL[id]).filter(Boolean);
-      return Q.order.flatMap(k => Q.subjects[k].items).filter(x => set.has(x.id));
+      return Q.order.flatMap(k => Q.subjects[k].items).concat(Q.xh || [], Q.ncm || []).filter(x => set.has(x.id));
     }
     let arr = Q.subjects[S.sub].items;
+    if (S.scope === 'xh') arr = Q.xh || [];
+    else if (S.scope === 'ncm') arr = Q.ncm || [];
     if (hide.noans) arr = arr.filter(x => !isNoans(x));
     if (hide.right) arr = arr.filter(x => !right.has(x.id));
     if (hide.ai) arr = arr.filter(x => !isAi(x));
@@ -171,12 +175,14 @@
       const prev = S.scope; S.scope = 'all';
       let arr;
       if (S.sub === '__ans') {
-        arr = Q.order.flatMap(k => Q.subjects[k].items);
+        arr = Q.order.flatMap(k => Q.subjects[k].items).concat(Q.xh || [], Q.ncm || []);
         if (S.asub !== 'all') arr = arr.filter(x => subOf(x.id) === S.asub);
       } else if (S.sub === '__noans') {
         arr = Q.order.flatMap(k => Q.subjects[k].items).filter(isNoans);
         if (S.asub !== 'all') arr = arr.filter(x => subOf(x.id) === S.asub);
-      } else arr = (Q.subjects[S.sub] && Q.subjects[S.sub].items) || [];
+      } else if (prev === 'xh') arr = (Q.xh || []).slice();
+      else if (prev === 'ncm') arr = (Q.ncm || []).slice();
+      else arr = (Q.subjects[S.sub] && Q.subjects[S.sub].items) || [];
       if (S.sub !== '__ans' && S.sub !== '__noans' && hide.noans) arr = arr.filter(x => !isNoans(x));
       if (hide.right) arr = arr.filter(x => !right.has(x.id));
       if (hide.ai) arr = arr.filter(x => !isAi(x));
@@ -204,7 +210,8 @@
   function buildAsub(){
     const box = $('asubs'); box.textContent = '';
     if (S.sub !== '__ans' && S.sub !== '__noans') return;
-    const all = Q.order.flatMap(k => Q.subjects[k].items);
+    const main = Q.order.flatMap(k => Q.subjects[k].items);
+    const all = S.sub === '__ans' ? main.concat(Q.xh || [], Q.ncm || []) : main;
     const pool = S.sub === '__ans' ? all : all.filter(isNoans);
     const by = {phys:0, crop:0, ent:0};
     pool.forEach(x => { const k = subOf(x.id); by[k] = (by[k] || 0) + 1; });
@@ -217,6 +224,10 @@
     };
     add('all', '全部 ' + pool.length);
     Q.order.forEach(k => add(k, Q.subjects[k].name + ' ' + (by[k] || 0)));
+    if (S.sub === '__ans') {
+      if (Q.xh && Q.xh.length) add('xh', '徐航 ' + (by['xh'] || 0));
+      if (Q.ncm && Q.ncm.length) add('ncm', '焦雅 ' + (by['ncm'] || 0));
+    }
   }
 
   function buildFilters(){
@@ -260,6 +271,8 @@
     }
     if (jn) jn.textContent = n ? ((S.idx + 1) + ' / ' + n) : '';
     if (jw) jw.style.display = n ? '' : 'none';
+    syncFs();
+    if (fsOn) { const qc0 = $('qcard'); if (qc0) qc0.scrollTop = 0; }
     updateScore();
     $('ordSeq').classList.toggle('on', S.order === 'seq');
     $('ordShuf').classList.toggle('on', S.order === 'shuf');
@@ -557,7 +570,59 @@
     }
   };
 
+  // ==== 全屏背题（「有答案」页）：一题一屏 + 底部固定进度条，Esc 退出 ====
+  let fsOn = false;
+  function syncFs(){
+    const n = S.pool.length;
+    const fsl = $('fsSlider'), fsn = $('fsNum');
+    if (fsl) { fsl.max = Math.max(0, n - 1); fsl.value = Math.min(S.idx, Math.max(0, n - 1)); fsl.disabled = n <= 1; }
+    if (fsn) fsn.textContent = n ? ((S.idx + 1) + ' / ' + n) : '';
+    if ($('fsPrev')) $('fsPrev').disabled = S.idx <= 0;
+    if ($('fsNext')) $('fsNext').disabled = S.idx >= n - 1;
+    const fr = $('fsRight'), it = S.pool[S.idx];
+    if (fr) {
+      const on = !!(it && right.has(it.id));
+      fr.textContent = on ? '✓ 已标对题' : '标为对题';
+      fr.classList.toggle('on', on);
+    }
+  }
+  function fsEnter(){
+    if (S.sub !== '__ans' || !S.pool.length) return;
+    fsOn = true; document.body.classList.add('fs'); syncFs();
+    try {
+      if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+        const p = document.documentElement.requestFullscreen();
+        if (p && p.catch) p.catch(() => {});
+      }
+    } catch(e){}
+  }
+  function fsExit(){
+    if (!fsOn) return;
+    fsOn = false; document.body.classList.remove('fs');
+    try {
+      if (document.fullscreenElement && document.exitFullscreen) {
+        const p = document.exitFullscreen();
+        if (p && p.catch) p.catch(() => {});
+      }
+    } catch(e){}
+    render();
+  }
+  if ($('fsbtn')) $('fsbtn').onclick = fsEnter;
+  if ($('fsExit')) $('fsExit').onclick = fsExit;
+  if ($('fsPrev')) $('fsPrev').onclick = () => { const b = $('prev'); if (b) b.click(); };
+  if ($('fsNext')) $('fsNext').onclick = () => { const b = $('next'); if (b) b.click(); };
+  if ($('fsRight')) $('fsRight').onclick = () => { const b = $('markRight'); if (b) b.click(); syncFs(); };
+  if ($('fsSlider')) $('fsSlider').addEventListener('input', () => {
+    const n = S.pool.length;
+    if (n <= 1) return;
+    const v = Math.min(n - 1, Math.max(0, parseInt($('fsSlider').value, 10) || 0));
+    if (v === S.idx) return;
+    S.idx = v; render();
+  });
+  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && fsOn) fsExit(); });
+
   document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && fsOn) { fsExit(); return; }
     const t = e.target;
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
     if ($('quizarea').style.display === 'none') return;

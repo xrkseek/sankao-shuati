@@ -350,3 +350,35 @@ main{padding-bottom:112px}
 .qtable th,.qtable td{border:1px solid var(--line);padding:6px 10px;text-align:center;white-space:nowrap}
 .qtable th{background:var(--soft);font-weight:600;color:var(--ink)}
 .qtable tbody tr:nth-child(even){background:#fafbf9}
+
+/* ===== 全屏背题（有答案页）：一题一屏 + 底部固定进度条 ===== */
+#fsbtn{white-space:nowrap}
+body.fs{overflow:hidden}
+body.fs header.top,body.fs .qsearch,body.fs #qrlist,body.fs #asubrow,body.fs #scoperow,
+body.fs #filters,body.fs .hiderow,body.fs #qjump,body.fs .qmeta,body.fs #empty,
+body.fs #pnav,body.fs #cardrow,body.fs #mrow{display:none !important}
+body.fs main{max-width:none;padding:0}
+body.fs #qcard{position:fixed;inset:0;z-index:40;margin:0;border:0;border-radius:0;box-shadow:none;
+  overflow-y:auto;background:#fff;padding:44px max(24px,calc((100vw - 960px)/2)) 110px}
+body.fs .qtext{font-size:27px;line-height:1.6}
+body.fs .opts{gap:12px;margin-top:18px}
+body.fs .opt{font-size:19px;padding:13px 16px}
+body.fs .fb{margin-top:18px;padding:12px 16px;font-size:17px}
+body.fs .fb .big{font-size:18px}
+body.fs .fb .big b{font-size:19px}
+body.fs .qtable{font-size:16px}
+#fsbar{display:none;position:fixed;left:0;right:0;bottom:0;z-index:60;align-items:center;gap:10px;
+  background:#fff;border-top:1px solid var(--line);padding:10px 16px;padding-bottom:calc(10px + env(safe-area-inset-bottom))}
+body.fs #fsbar{display:flex}
+#fsbar input[type=range]{flex:1;min-width:60px;height:26px;margin:0;accent-color:var(--accent);cursor:pointer}
+#fsbar .fnum{font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+#fsbar .fhint{font-size:12px;color:var(--muted);white-space:nowrap}
+@media (max-width:700px){
+  body.fs #qcard{padding:20px 14px 108px}
+  body.fs .qtext{font-size:21px}
+  body.fs .opt{font-size:16px}
+  body.fs .fb{font-size:14.5px}
+  #fsbar{gap:5px;padding:8px 10px calc(8px + env(safe-area-inset-bottom))}
+  #fsbar .fhint{display:none}
+  #fsbar .btn{padding:4px 8px;font-size:12px}
+}
