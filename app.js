@@ -12,7 +12,7 @@
   const isNoans = it => !!(it && (it.na || it.a === NOANS));
   const isAi = it => !!(it && it.ai);
   const NOANS_TOTAL = Q.order.reduce((n, k) => n + Q.subjects[k].items.filter(isNoans).length, 0);
-  const ANS_TOTAL = Q.order.reduce((n, k) => n + Q.subjects[k].items.filter(x => !isNoans(x)).length, 0);
+  const ANS_TOTAL = Q.order.reduce((n, k) => n + Q.subjects[k].items.length, 0);
   const refLabel = it => isAi(it) ? '参考答案（AI）' : (isNoans(it) ? '参考答案' : '答案');
 
   const loadSet = key => {
@@ -130,7 +130,7 @@
 
   function baseItems(){
     if (S.sub === '__ans') {
-      let arr = Q.order.flatMap(k => Q.subjects[k].items).filter(x => !isNoans(x));
+      let arr = Q.order.flatMap(k => Q.subjects[k].items);
       if (S.asub !== 'all') arr = arr.filter(x => subOf(x.id) === S.asub);
       if (hide.right) arr = arr.filter(x => !right.has(x.id));
       if (hide.ai) arr = arr.filter(x => !isAi(x));
@@ -164,7 +164,7 @@
       const prev = S.scope; S.scope = 'all';
       let arr;
       if (S.sub === '__ans') {
-        arr = Q.order.flatMap(k => Q.subjects[k].items).filter(x => !isNoans(x));
+        arr = Q.order.flatMap(k => Q.subjects[k].items);
         if (S.asub !== 'all') arr = arr.filter(x => subOf(x.id) === S.asub);
       } else if (S.sub === '__noans') {
         arr = Q.order.flatMap(k => Q.subjects[k].items).filter(isNoans);
@@ -197,7 +197,8 @@
   function buildAsub(){
     const box = $('asubs'); box.textContent = '';
     if (S.sub !== '__ans' && S.sub !== '__noans') return;
-    const pool = Q.order.flatMap(k => Q.subjects[k].items).filter(x => S.sub === '__ans' ? !isNoans(x) : isNoans(x));
+    const all = Q.order.flatMap(k => Q.subjects[k].items);
+    const pool = S.sub === '__ans' ? all : all.filter(isNoans);
     const by = {phys:0, crop:0, ent:0};
     pool.forEach(x => { const k = subOf(x.id); by[k] = (by[k] || 0) + 1; });
     const add = (key, label) => {
@@ -264,7 +265,7 @@
       if (S.sub === '__wrong') msg = '错题本是空的（做错的题会进这里）';
       else if (S.sub === '__right') msg = '对题本是空的（做题时点「标为对题」把熟题收进来）';
       else if (S.sub === '__noans') msg = hide.right ? '原卷无答案题都标成对题了（「隐藏对题」开着，可在「对题本」里看）' : '这个筛选下没有原卷无答案题。';
-      else if (S.sub === '__ans') msg = hide.right ? '官方有答案题都标成对题了（「隐藏对题」开着，可在「对题本」里看）' : '这个筛选下没有官方有答案的题。';
+      else if (S.sub === '__ans') msg = hide.right ? '有答案题都标成对题了（「隐藏对题」开着，可在「对题本」里看）' : '这个筛选下没有题。';
       else if (hide.noans || hide.right || hide.ai) msg = '这个分类里没有题（「隐藏原卷无答案 / 对题 / AI答」或范围筛选开着，关掉看看）。';
       else msg = '这个分类里没有题。';
       $('emptytxt').textContent = msg;
