@@ -7,6 +7,7 @@
   (Q.xh || []).forEach(x => { ALL[x.id] = x; });
   (Q.ncm || []).forEach(x => { ALL[x.id] = x; });
   (Q.cg || []).forEach(x => { ALL[x.id] = x; });
+  const cgOf = k => (Q.cg || []).filter(x => (x.s || 'crop') === k);
   const subOf = id => id.split('-')[0];
   const subNameOf = id => { const k = subOf(id); return k === 'ncm' ? '焦雅' : k === 'cg' ? '超纲' : ((Q.subjects[k] || {}).name || (k === 'xh' ? '徐航' : k)); };
   // 原卷无官方答案：用 na 标记分类；现已补参考答案，可正常刷
@@ -161,7 +162,7 @@
     let arr = Q.subjects[S.sub].items;
     if (S.scope === 'xh') arr = Q.xh || [];
     else if (S.scope === 'ncm') arr = Q.ncm || [];
-    else if (S.scope === 'cg') arr = Q.cg || [];
+    else if (S.scope === 'cg') arr = cgOf(S.sub);
     if (hide.noans) arr = arr.filter(x => !isNoans(x));
     if (hide.right) arr = arr.filter(x => !right.has(x.id));
     if (hide.ai) arr = arr.filter(x => !isAi(x));
@@ -184,7 +185,7 @@
         if (S.asub !== 'all') arr = arr.filter(x => subOf(x.id) === S.asub);
       } else if (prev === 'xh') arr = (Q.xh || []).slice();
       else if (prev === 'ncm') arr = (Q.ncm || []).slice();
-      else if (prev === 'cg') arr = (Q.cg || []).slice();
+      else if (prev === 'cg') arr = cgOf(S.sub);
       else arr = (Q.subjects[S.sub] && Q.subjects[S.sub].items) || [];
       if (S.sub !== '__ans' && S.sub !== '__noans' && hide.noans) arr = arr.filter(x => !isNoans(x));
       if (hide.right) arr = arr.filter(x => !right.has(x.id));
@@ -208,7 +209,7 @@
     if (nAi) add('ai', 'AI待核 ' + nAi);
     if (S.sub === 'phys' && Q.xh && Q.xh.length) add('xh', '徐航');
     if (S.sub === 'ent' && Q.ncm && Q.ncm.length) add('ncm', '焦雅');
-    if (S.sub === 'crop' && Q.cg && Q.cg.length) add('cg', '超纲');
+    if ((S.sub === 'crop' || S.sub === 'ent') && cgOf(S.sub).length) add('cg', '超纲');
   }
 
   function buildAsub(){
@@ -765,11 +766,11 @@
     const isXh = sub === 'xh';
     const isNcm = sub === 'ncm';
     const isCg = sub === 'cg';
-    S.sub = isCg ? 'crop' : isXh ? 'phys' : isNcm ? 'ent' : sub;
+    S.sub = isCg ? (it.s === 'ent' ? 'ent' : 'crop') : isXh ? 'phys' : isNcm ? 'ent' : sub;
     S.scope = isCg ? 'cg' : isXh ? 'xh' : isNcm ? 'ncm' : 'all';
     S.filter = 'all'; S.one = null; S.asub = 'all';
     let dirty = false;
-    if (!isXh && !isNcm && !isCg) {
+    if (!isXh && !isNcm) {
       if (isNoans(it) && hide.noans) { hide.noans = false; dirty = true; }
       if (right.has(it.id) && hide.right) { hide.right = false; dirty = true; }
       if (isAi(it) && hide.ai) { hide.ai = false; dirty = true; }
