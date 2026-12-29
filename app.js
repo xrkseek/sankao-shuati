@@ -120,6 +120,20 @@
     if (sc) sc.style.display = (S.sub === '__wrong' || S.sub === '__right') ? 'none' : '';
     const fsb = $('fsbtn');
     if (fsb) fsb.style.display = (S.sub === '__wrong' || S.sub === '__right') ? 'none' : '';
+    const skb = $('skelbar');
+    if (skb) {
+      const skMap = {
+        crop: ['skeleton.html', '作物栽培学 · 骨架背诵'],
+        ent: ['skeleton_ent.html', '农业昆虫学 · 骨架背诵']
+      };
+      const hit = skMap[S.sub];
+      skb.hidden = !hit;
+      if (hit && $('skelLink')) {
+        $('skelLink').href = hit[0];
+        $('skelLink').textContent = '📖 ' + hit[1];
+        $('skelLink').title = hit[1] + '（本科目专属背诵页）';
+      }
+    }
   }
 
   function switchSub(k){
